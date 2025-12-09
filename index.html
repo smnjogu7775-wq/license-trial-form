@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Get Your 7-Day Trial Key</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f7f9fb; }
+    </style>
+</head>
+<body class="p-4 flex items-center justify-center min-h-screen">
+
+    <div id="form-container" class="w-full max-w-md bg-white p-8 md:p-10 rounded-xl shadow-2xl border border-gray-100 transition duration-300">
+        <h1 class="text-3xl font-extrabold text-gray-800 mb-2">Free Trial Activation</h1>
+        <p class="text-gray-500 mb-8">Enter your email below to instantly receive your free 7-day license key.</p>
+
+        <form id="trialForm" class="space-y-6">
+            <div>
+                <label for="email" class="block text-sm font-medium text-gray-700 mb-1">Email Address</label>
+                <input type="email" id="email" name="email" required placeholder="you@example.com"
+                       class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-blue-500 focus:border-blue-500 transition duration-150">
+            </div>
+            
+            <button type="submit" id="submitButton"
+                    class="w-full py-3 px-4 border border-transparent rounded-lg shadow-lg text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition duration-150 ease-in-out disabled:opacity-50 disabled:cursor-not-allowed">
+                Get Trial Key Instantly
+            </button>
+        </form>
+
+        <div id="messageBox" class="mt-6 p-4 rounded-lg hidden" role="alert">
+            <p id="messageText" class="font-medium"></p>
+        </div>
+    </div>
+
+    <script>
+        // REPLACE THIS WITH YOUR ACTUAL CLOUD FUNCTION URL
+        const CLOUD_FUNCTION_URL = 'https://us-central1-license-automation-480418.cloudfunctions.net/generate_trial_key';
+        
+        const form = document.getElementById('trialForm');
+        const emailInput = document.getElementById('email');
+        const submitButton = document.getElementById('submitButton');
+        const messageBox = document.getElementById('messageBox');
+        const messageText = document.getElementById('messageText');
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const userEmail = emailInput.value.trim();
+            if (!userEmail) return;
+
+            submitButton.disabled = true;
+            submitButton.textContent = 'Processing...';
+            messageBox.classList.add('hidden');
+
+            try {
+                const response = await fetch(CLOUD_FUNCTION_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    // We only send the email. key_type defaults to "TRIAL" in the Python code.
+                    body: JSON.stringify({
+                        email: userEmail
+                    })
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+                    // SUCCESS
+                    messageBox.classList.remove('hidden', 'bg-red-100');
+                    messageBox.classList.add('bg-green-100', 'text-green-800');
+                    messageText.innerHTML = 'Success! Your trial key has been generated and emailed to you. Please check your inbox (and spam folder).';
+                    emailInput.value = ''; // Clear input on success
+                } else {
+                    // SERVER ERROR (e.g., failed to connect to sheet, internal GCF error)
+                    messageBox.classList.remove('hidden', 'bg-green-100');
+                    messageBox.classList.add('bg-red-100', 'text-red-800');
+                    messageText.textContent = `Activation Failed: ${result.message || 'An unknown server error occurred.'}`;
+                }
+
+            } catch (error) {
+                // NETWORK ERROR (e.g., function URL is wrong, network down)
+                console.error('Network or Fetch Error:', error);
+                messageBox.classList.remove('hidden', 'bg-green-100');
+                messageBox.classList.add('bg-red-100', 'text-red-800');
+                messageText.textContent = 'Network error: Could not connect to the license server.';
+            } finally {
+                submitButton.disabled = false;
+                submitButton.textContent = 'Get Trial Key Instantly';
+            }
+        });
+    </script>
+</body>
+</html>
