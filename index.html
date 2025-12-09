@@ -34,7 +34,7 @@
     </div>
 
     <script>
-        // REPLACE THIS WITH YOUR ACTUAL CLOUD FUNCTION URL
+        // THIS IS YOUR LIVE GOOGLE CLOUD FUNCTION URL
         const CLOUD_FUNCTION_URL = 'https://us-central1-license-automation-480418.cloudfunctions.net/generate_trial_key';
         
         const form = document.getElementById('trialForm');
@@ -54,6 +54,7 @@
             messageBox.classList.add('hidden');
 
             try {
+                // Fetch request now targets the live Google Cloud Function
                 const response = await fetch(CLOUD_FUNCTION_URL, {
                     method: 'POST',
                     headers: {
@@ -65,23 +66,24 @@
                     })
                 });
 
+                // The Cloud Function returns a JSON response
                 const result = await response.json();
 
                 if (response.ok) {
-                    // SUCCESS
+                    // SUCCESS: The Cloud Function executed without HTTP error.
                     messageBox.classList.remove('hidden', 'bg-red-100');
                     messageBox.classList.add('bg-green-100', 'text-green-800');
                     messageText.innerHTML = 'Success! Your trial key has been generated and emailed to you. Please check your inbox (and spam folder).';
                     emailInput.value = ''; // Clear input on success
                 } else {
-                    // SERVER ERROR (e.g., failed to connect to sheet, internal GCF error)
+                    // SERVER ERROR: GCF responded with a non-200 status (e.g., 400 Bad Request from Python code)
                     messageBox.classList.remove('hidden', 'bg-green-100');
                     messageBox.classList.add('bg-red-100', 'text-red-800');
                     messageText.textContent = `Activation Failed: ${result.message || 'An unknown server error occurred.'}`;
                 }
 
             } catch (error) {
-                // NETWORK ERROR (e.g., function URL is wrong, network down)
+                // NETWORK ERROR: Failed to reach the GCF URL entirely.
                 console.error('Network or Fetch Error:', error);
                 messageBox.classList.remove('hidden', 'bg-green-100');
                 messageBox.classList.add('bg-red-100', 'text-red-800');
