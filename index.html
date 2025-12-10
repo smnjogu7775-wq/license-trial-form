@@ -3,255 +3,143 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Software Trial Key Request</title>
+    <title>Get Your Free 7-Day Trial</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
     <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
         body {
             font-family: 'Inter', sans-serif;
-            background-color: #f7f9fc;
-        }
-        .card {
-            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 0 10px -5px rgba(0, 0, 0, 0.04);
-            transition: transform 0.3s ease-in-out;
-        }
-        .card:hover {
-            transform: translateY(-2px);
-        }
-        .button-primary {
-            background-color: #4f46e5;
-            transition: background-color 0.3s;
-        }
-        .button-primary:hover {
-            background-color: #4338ca;
-        }
-        .message-box {
-            max-height: 0;
-            opacity: 0;
-            overflow: hidden;
-            transition: max-height 0.5s ease-in-out, opacity 0.5s ease-in-out;
-        }
-        .message-box.active {
-            max-height: 300px; /* Adjust based on expected content height */
-            opacity: 1;
-            padding: 1rem; /* Add padding when active */
+            background-color: #f7f7f9;
         }
     </style>
 </head>
-<body class="flex items-center justify-center min-h-screen p-4">
+<body class="min-h-screen flex items-center justify-center p-4">
+    <!-- Main Card Container -->
+    <div class="w-full max-w-md bg-white p-8 rounded-xl shadow-2xl border border-gray-100">
+        <h1 class="text-3xl font-bold text-gray-800 mb-2">Start Your Free Trial</h1>
+        <p class="text-gray-500 mb-6">Enter your email to receive your unique 7-day license key instantly.</p>
 
-    <!-- Firebase SDK Imports -->
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, collection, doc, setDoc, serverTimestamp, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-        
-        // Configuration Variables provided by the environment
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
-        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
-        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
-
-        let db, auth;
-        let userId = null;
-        let isAuthReady = false;
-
-        // The Cloud Function URL provided by the successful deployment
-        const CLOUD_FUNCTION_URL = "https://us-central1-license-automation-480418.cloudfunctions.net/generate_trial_key";
-        
-        // Function to display messages in the UI
-        function showMessage(type, title, content) {
-            const box = document.getElementById('message-box');
-            const icon = document.getElementById('message-icon');
-            const titleEl = document.getElementById('message-title');
-            const contentEl = document.getElementById('message-content');
-
-            // Reset classes
-            box.classList.remove('bg-green-100', 'border-green-400', 'text-green-700', 'bg-red-100', 'border-red-400', 'text-red-700', 'bg-blue-100', 'border-blue-400', 'text-blue-700');
+        <form id="trialRequestForm" class="space-y-4">
+            <div>
+                <label for="email" class="block text-sm font-medium text-gray-700 mb-1">Email Address</label>
+                <input type="email" id="email" name="email" required placeholder="you@example.com"
+                       class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150">
+            </div>
             
-            // Set new classes based on type
-            const colorClass = type === 'SUCCESS' ? 'green' : type === 'ERROR' ? 'red' : 'blue';
-            box.classList.add(`bg-${colorClass}-100`, `border-${colorClass}-400`, `text-${colorClass}-700`);
+            <button type="submit" id="submitButton"
+                    class="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 transition duration-300 shadow-md">
+                Get My Trial Key
+            </button>
+
+            <!-- Message Box -->
+            <div id="messageBox" class="p-3 mt-4 text-center rounded-lg hidden transition duration-300 ease-in-out"></div>
             
-            // Set icon and color
-            const iconContent = type === 'SUCCESS' ? '&#x2713;' : type === 'ERROR' ? '&#x2715;' : '&#x2139;';
-            icon.innerHTML = iconContent;
-            icon.classList.remove('text-green-500', 'text-red-500', 'text-blue-500');
-            icon.classList.add(`text-${colorClass}-500`);
+            <!-- Loading Spinner -->
+            <div id="loadingSpinner" class="flex justify-center items-center py-4 hidden">
+                <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                Processing request...
+            </div>
+        </form>
+        
+        <p class="text-xs text-gray-400 mt-6 text-center">Your data is safe. We will never share your email address.</p>
+    </div>
 
-            titleEl.textContent = title;
-            contentEl.textContent = content;
+    <script>
+        // The URL of your successfully deployed Google Cloud Function
+        const GCF_URL = "https://us-central1-license-automation-480418.cloudfunctions.net/generate_trial_key";
+        
+        const form = document.getElementById('trialRequestForm');
+        const submitButton = document.getElementById('submitButton');
+        const messageBox = document.getElementById('messageBox');
+        const loadingSpinner = document.getElementById('loadingSpinner');
 
-            box.classList.add('active');
-            setTimeout(() => {
-                box.classList.remove('active');
-            }, 8000); // Hide after 8 seconds
+        // Function to show a message (success or error)
+        function showMessage(type, message) {
+            messageBox.classList.remove('hidden', 'bg-red-100', 'text-red-700', 'bg-green-100', 'text-green-700');
+            if (type === 'success') {
+                messageBox.classList.add('bg-green-100', 'text-green-700');
+            } else {
+                messageBox.classList.add('bg-red-100', 'text-red-700');
+            }
+            messageBox.innerHTML = message;
         }
 
-        // Initialize Firebase and Authentication
-        if (firebaseConfig) {
-            try {
-                // setLogLevel('debug'); // Uncomment for deep debugging
-                const app = initializeApp(firebaseConfig);
-                db = getFirestore(app);
-                auth = getAuth(app);
-
-                onAuthStateChanged(auth, async (user) => {
-                    if (user) {
-                        userId = user.uid;
-                        isAuthReady = true;
-                        document.getElementById('user-id').textContent = userId;
-                    } else {
-                        // Attempt to sign in with custom token or anonymously if not available
-                        try {
-                            if (initialAuthToken) {
-                                await signInWithCustomToken(auth, initialAuthToken);
-                            } else {
-                                await signInAnonymously(auth);
-                            }
-                        } catch (e) {
-                            console.error("Auth failed:", e);
-                            showMessage('ERROR', 'Authentication Error', 'Could not sign in for data persistence.');
-                            // Still mark ready to proceed to prevent UI hang
-                            isAuthReady = true; 
-                        }
+        // Exponential backoff retry mechanism for API calls
+        async function fetchWithRetry(url, options, maxRetries = 3, delay = 1000) {
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.status >= 200 && response.status < 300) {
+                        return response;
                     }
-                });
-
-            } catch (e) {
-                console.error("Firebase initialization failed:", e);
-                showMessage('ERROR', 'Setup Error', 'Firebase initialization failed. Check console for details.');
-            }
-        } else {
-             showMessage('ERROR', 'Setup Error', 'Firebase configuration is missing.');
-        }
-
-        // Function to record the key request attempt in Firestore
-        async function recordRequest(email, status, key = null, message = null) {
-            if (!isAuthReady || !db || !userId) {
-                console.warn("Firestore not ready or unauthorized. Skipping record.");
-                return;
-            }
-
-            // Path for private user data: /artifacts/{appId}/users/{userId}/trial_requests
-            const collectionPath = `/artifacts/${appId}/users/${userId}/trial_requests`;
-            const docRef = doc(collection(db, collectionPath));
-
-            const requestData = {
-                email: email,
-                status: status, // e.g., 'SENT', 'FAILED', 'PENDING'
-                key: key,
-                message: message,
-                timestamp: serverTimestamp()
-            };
-
-            try {
-                await setDoc(docRef, requestData);
-                console.log("Request successfully recorded in Firestore.");
-            } catch (e) {
-                console.error("Error writing document to Firestore: ", e);
+                    // For non-2xx errors, log and potentially retry based on status code
+                    console.error(`Attempt ${i + 1} failed with status: ${response.status}`);
+                    if (i === maxRetries - 1) throw new Error(`API call failed after ${maxRetries} attempts.`);
+                } catch (error) {
+                    console.error(`Attempt ${i + 1} failed due to network error: ${error.message}`);
+                    if (i === maxRetries - 1) throw error;
+                }
+                
+                // Wait with exponential backoff
+                await new Promise(resolve => setTimeout(resolve, delay * Math.pow(2, i)));
             }
         }
-        
-        // Handle form submission
-        document.getElementById('request-form').addEventListener('submit', async function(event) {
-            event.preventDefault();
-            const emailInput = document.getElementById('email');
-            const email = emailInput.value.trim();
-            const submitButton = document.getElementById('submit-button');
 
-            if (!email) {
-                showMessage('ERROR', 'Input Required', 'Please enter a valid email address.');
-                return;
-            }
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const emailInput = document.getElementById('email').value;
+            
+            if (!emailInput) return;
 
+            // Clear previous messages and show loading state
+            messageBox.classList.add('hidden');
+            loadingSpinner.classList.remove('hidden');
             submitButton.disabled = true;
-            submitButton.textContent = 'Processing...';
+            submitButton.classList.add('opacity-50', 'cursor-not-allowed');
 
             try {
-                // 1. Call the Cloud Function
-                const response = await fetch(CLOUD_FUNCTION_URL, {
+                const payload = { email: emailInput };
+
+                const response = await fetchWithRetry(GCF_URL, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
                     },
-                    body: JSON.stringify({ email: email })
+                    body: JSON.stringify(payload)
                 });
 
-                const result = await response.json();
+                const data = await response.json();
 
-                if (response.ok && result.status === 'SUCCESS') {
-                    // 2. Success - Show success message and record in Firestore
-                    showMessage('SUCCESS', 'Key Sent!', `Your trial key has been successfully generated and sent to ${email}. Check your inbox!`);
-                    emailInput.value = ''; // Clear input on success
-                    await recordRequest(email, 'SENT', result.key, result.message);
-
+                if (response.ok) {
+                    // Check for successful status from the GCF payload
+                    if (data.status === "SUCCESS") {
+                        showMessage('success', `Success! Your 7-day trial key has been sent to <strong>${emailInput}</strong>. Please check your inbox.`);
+                    } else if (data.status === "Key Registered" && data.message.includes("failed to send email")) {
+                         // 202 status from GCF means key registered, but email failed (should not happen with Brevo unless API key is invalid)
+                         showMessage('success', `Key registered! **(Note: Email sending failed. Please check your Brevo logs and find your key in the Google Sheet: ${data.key})**`);
+                    } else {
+                        // Handle unexpected successful status codes but error in payload
+                        showMessage('error', `Registration issue: ${data.message || 'Check Cloud Function logs for details.'}`);
+                    }
                 } else {
-                    // 3. API Error - Show error message and record failure
-                    const errorMessage = result.message || `Unknown error occurred (Status: ${response.status}).`;
-                    showMessage('ERROR', 'Request Failed', errorMessage);
-                    await recordRequest(email, 'FAILED', null, errorMessage);
+                    // Handle 4xx or 5xx status codes
+                    showMessage('error', `Failed to get key: ${data.message || 'A server error occurred. Please try again.'}`);
                 }
 
             } catch (error) {
-                // 4. Network/Fetch Error - Show error and record failure
-                console.error("Fetch error:", error);
-                showMessage('ERROR', 'Connection Error', 'Could not connect to the key generation service. Please try again later.');
-                await recordRequest(email, 'FAILED', null, `Connection error: ${error.message}`);
+                console.error("Fetch failed:", error);
+                showMessage('error', "Connection Error: Could not connect to the key generation service. Please check your network.");
             } finally {
+                // Reset form state
+                loadingSpinner.classList.add('hidden');
                 submitButton.disabled = false;
-                submitButton.textContent = 'Get My 7-Day Trial Key';
+                submitButton.classList.remove('opacity-50', 'cursor-not-allowed');
             }
         });
     </script>
-
-    <!-- Main Content Card -->
-    <div class="card w-full max-w-lg bg-white p-8 md:p-10 rounded-xl space-y-6">
-        <header class="text-center">
-            <h1 class="text-3xl font-bold text-gray-900">Start Your Free Trial</h1>
-            <p class="text-lg text-gray-500 mt-2">Instantly receive your unique 7-day license key.</p>
-        </header>
-
-        <!-- User ID Display for Debug/Tracking -->
-        <div class="p-2 bg-indigo-50 border border-indigo-200 rounded-lg text-xs text-indigo-700 break-words">
-            **Your Session ID for Data Tracking:** <span id="user-id" class="font-mono">Initializing...</span>
-        </div>
-
-        <!-- Dynamic Message Box (Hidden by default) -->
-        <div id="message-box" class="message-box border rounded-lg flex items-start space-x-4" role="alert">
-            <div id="message-icon" class="text-2xl flex-shrink-0 font-bold"></div>
-            <div>
-                <p id="message-title" class="font-bold"></p>
-                <p id="message-content" class="text-sm"></p>
-            </div>
-        </div>
-
-        <!-- Trial Request Form -->
-        <form id="request-form" class="space-y-6">
-            <div>
-                <label for="email" class="block text-sm font-medium text-gray-700 mb-2">Email Address</label>
-                <input 
-                    type="email" 
-                    id="email" 
-                    name="email" 
-                    placeholder="you@example.com" 
-                    required 
-                    class="w-full p-3 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 shadow-sm"
-                >
-            </div>
-            
-            <button 
-                id="submit-button"
-                type="submit" 
-                class="button-primary w-full py-3 rounded-lg text-white font-semibold text-lg shadow-md hover:shadow-lg focus:outline-none focus:ring-4 focus:ring-indigo-500 focus:ring-opacity-50 disabled:opacity-50"
-            >
-                Get My 7-Day Trial Key
-            </button>
-        </form>
-
-        <footer class="text-center text-sm text-gray-500 pt-4 border-t border-gray-100">
-            <p>Your trial starts only upon first activation of the key in the software.</p>
-        </footer>
-    </div>
-
 </body>
 </html>
