@@ -1,145 +1,261 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Get Your Free 7-Day Trial</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
-        body {
-            font-family: 'Inter', sans-serif;
-            background-color: #f7f7f9;
-        }
-    </style>
-</head>
-<body class="min-h-screen flex items-center justify-center p-4">
-    <!-- Main Card Container -->
-    <div class="w-full max-w-md bg-white p-8 rounded-xl shadow-2xl border border-gray-100">
-        <h1 class="text-3xl font-bold text-gray-800 mb-2">Start Your Free Trial</h1>
-        <p class="text-gray-500 mb-6">Enter your email to receive your unique 7-day license key instantly.</p>
+import React, { useState, useEffect, useCallback } from 'react';
+import { initializeApp } from 'firebase/app';
+import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'firebase/auth';
+import { getFirestore, doc, setDoc, onSnapshot } from 'firebase/firestore';
+import { Clipboard, Key, Clock, AlertTriangle, CheckCircle, Loader2 } from 'lucide-react';
 
-        <form id="trialRequestForm" class="space-y-4">
-            <div>
-                <label for="email" class="block text-sm font-medium text-gray-700 mb-1">Email Address</label>
-                <input type="email" id="email" name="email" required placeholder="you@example.com"
-                       class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150">
-            </div>
-            
-            <button type="submit" id="submitButton"
-                    class="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 transition duration-300 shadow-md">
-                Get My Trial Key
-            </button>
+// --- Global Variable Initialization (Mandatory) ---
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
 
-            <!-- Message Box -->
-            <div id="messageBox" class="p-3 mt-4 text-center rounded-lg hidden transition duration-300 ease-in-out"></div>
-            
-            <!-- Loading Spinner -->
-            <div id="loadingSpinner" class="flex justify-center items-center py-4 hidden">
-                <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                </svg>
-                Processing request...
-            </div>
-        </form>
-        
-        <p class="text-xs text-gray-400 mt-6 text-center">Your data is safe. We will never share your email address.</p>
-    </div>
+// Helper to generate a strong, unique trial key (e.g., a short URL-safe base64 string)
+const generateTrialKey = () => {
+    const array = new Uint8Array(16);
+    crypto.getRandomValues(array);
+    // Simple Base64 encoding for URL safety and conciseness
+    return btoa(String.fromCharCode(...array)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+};
 
-    <script>
-        // The URL of your successfully deployed Google Cloud Function
-        const GCF_URL = "https://us-central1-license-automation-480418.cloudfunctions.net/generate_trial_key";
-        
-        const form = document.getElementById('trialRequestForm');
-        const submitButton = document.getElementById('submitButton');
-        const messageBox = document.getElementById('messageBox');
-        const loadingSpinner = document.getElementById('loadingSpinner');
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
-        // Function to show a message (success or error)
-        function showMessage(type, message) {
-            messageBox.classList.remove('hidden', 'bg-red-100', 'text-red-700', 'bg-green-100', 'text-green-700');
-            if (type === 'success') {
-                messageBox.classList.add('bg-green-100', 'text-green-700');
-            } else {
-                messageBox.classList.add('bg-red-100', 'text-red-700');
-            }
-            messageBox.innerHTML = message;
+// --- Main Application Component ---
+const App = () => {
+    const [db, setDb] = useState(null);
+    const [auth, setAuth] = useState(null);
+    const [userId, setUserId] = useState(null);
+    const [isAuthReady, setIsAuthReady] = useState(false);
+    const [currentKey, setCurrentKey] = useState(null);
+    const [isLoading, setIsLoading] = useState(true);
+    const [error, setError] = useState(null);
+    const [message, setMessage] = useState('');
+
+    // 1. Firebase Initialization and Authentication
+    useEffect(() => {
+        if (!firebaseConfig.apiKey) {
+            setError('Firebase configuration is missing. Cannot initialize database.');
+            setIsLoading(false);
+            return;
         }
 
-        // Exponential backoff retry mechanism for API calls
-        async function fetchWithRetry(url, options, maxRetries = 3, delay = 1000) {
-            for (let i = 0; i < maxRetries; i++) {
-                try {
-                    const response = await fetch(url, options);
-                    if (response.status >= 200 && response.status < 300) {
-                        return response;
-                    }
-                    // For non-2xx errors, log and potentially retry based on status code
-                    console.error(`Attempt ${i + 1} failed with status: ${response.status}`);
-                    if (i === maxRetries - 1) throw new Error(`API call failed after ${maxRetries} attempts.`);
-                } catch (error) {
-                    console.error(`Attempt ${i + 1} failed due to network error: ${error.message}`);
-                    if (i === maxRetries - 1) throw error;
-                }
-                
-                // Wait with exponential backoff
-                await new Promise(resolve => setTimeout(resolve, delay * Math.pow(2, i)));
-            }
-        }
-
-        form.addEventListener('submit', async (e) => {
-            e.preventDefault();
+        try {
+            const app = initializeApp(firebaseConfig);
+            const firestore = getFirestore(app);
+            const authInstance = getAuth(app);
             
-            const emailInput = document.getElementById('email').value;
-            
-            if (!emailInput) return;
+            setDb(firestore);
+            setAuth(authInstance);
 
-            // Clear previous messages and show loading state
-            messageBox.classList.add('hidden');
-            loadingSpinner.classList.remove('hidden');
-            submitButton.disabled = true;
-            submitButton.classList.add('opacity-50', 'cursor-not-allowed');
-
-            try {
-                const payload = { email: emailInput };
-
-                const response = await fetchWithRetry(GCF_URL, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify(payload)
-                });
-
-                const data = await response.json();
-
-                if (response.ok) {
-                    // Check for successful status from the GCF payload
-                    if (data.status === "SUCCESS") {
-                        showMessage('success', `Success! Your 7-day trial key has been sent to <strong>${emailInput}</strong>. Please check your inbox.`);
-                    } else if (data.status === "Key Registered" && data.message.includes("failed to send email")) {
-                         // 202 status from GCF means key registered, but email failed (should not happen with Brevo unless API key is invalid)
-                         showMessage('success', `Key registered! **(Note: Email sending failed. Please check your Brevo logs and find your key in the Google Sheet: ${data.key})**`);
-                    } else {
-                        // Handle unexpected successful status codes but error in payload
-                        showMessage('error', `Registration issue: ${data.message || 'Check Cloud Function logs for details.'}`);
-                    }
+            // Authentication Listener
+            const unsubscribe = onAuthStateChanged(authInstance, async (user) => {
+                if (user) {
+                    setUserId(user.uid);
+                    setIsAuthReady(true);
                 } else {
-                    // Handle 4xx or 5xx status codes
-                    showMessage('error', `Failed to get key: ${data.message || 'A server error occurred. Please try again.'}`);
+                    // Sign in anonymously if initial token is not available
+                    const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+                    try {
+                        if (initialAuthToken) {
+                            await signInWithCustomToken(authInstance, initialAuthToken);
+                        } else {
+                            await signInAnonymously(authInstance);
+                        }
+                    } catch (e) {
+                        setError('Failed to sign in to Firebase.');
+                        console.error('Firebase Auth Error:', e);
+                        setIsAuthReady(true); // Still ready, but failed auth
+                    }
                 }
+            });
 
-            } catch (error) {
-                console.error("Fetch failed:", error);
-                showMessage('error', "Connection Error: Could not connect to the key generation service. Please check your network.");
-            } finally {
-                // Reset form state
-                loadingSpinner.classList.add('hidden');
-                submitButton.disabled = false;
-                submitButton.classList.remove('opacity-50', 'cursor-not-allowed');
+            return () => unsubscribe();
+        } catch (e) {
+            setError('Failed to initialize Firebase.');
+            console.error('Initialization Error:', e);
+            setIsLoading(false);
+        }
+    }, []);
+
+    // 2. Data Listener (Check for existing key)
+    useEffect(() => {
+        if (!db || !userId) return; // Wait until authenticated
+
+        // Firestore Path: /artifacts/{appId}/users/{userId}/trial_keys/active
+        const keyDocRef = doc(db, 'artifacts', appId, 'users', userId, 'trial_keys', 'active');
+        
+        const unsubscribe = onSnapshot(keyDocRef, (docSnap) => {
+            if (docSnap.exists()) {
+                const keyData = docSnap.data();
+                const expiryTimestamp = keyData.expiresAt?.toDate ? keyData.expiresAt.toDate() : new Date(keyData.expiresAt);
+                
+                if (expiryTimestamp > new Date()) {
+                    setCurrentKey(keyData);
+                } else {
+                    // Key has expired, clear it from state (but keep it in Firestore)
+                    setCurrentKey(null);
+                }
+            } else {
+                setCurrentKey(null);
             }
+            setIsLoading(false);
+        }, (e) => {
+            setError('Failed to listen to key data.');
+            console.error('Firestore Snapshot Error:', e);
+            setIsLoading(false);
         });
-    </script>
-</body>
-</html>
+
+        return () => unsubscribe();
+    }, [db, userId]);
+
+    // 3. Key Generation and Firestore Save
+    const handleGenerateKey = useCallback(async () => {
+        if (!db || !userId) {
+            setError('Authentication is not complete. Please wait.');
+            return;
+        }
+
+        setMessage('');
+        setIsLoading(true);
+        setError(null);
+        
+        const key = generateTrialKey();
+        const now = new Date();
+        const expiresAt = new Date(now.getTime() + SEVEN_DAYS_MS);
+
+        const keyData = {
+            key: key,
+            createdAt: now,
+            expiresAt: expiresAt,
+            userId: userId,
+            status: 'active',
+            durationDays: 7
+        };
+
+        // Key is stored in a private subcollection under the user's ID
+        const keyDocRef = doc(db, 'artifacts', appId, 'users', userId, 'trial_keys', 'active');
+
+        try {
+            await setDoc(keyDocRef, keyData);
+            setMessage('New trial key successfully generated and saved!');
+        } catch (e) {
+            setError('Failed to save key to the database. Check console for details.');
+            console.error('Firestore Save Error:', e);
+        } finally {
+            setIsLoading(false);
+        }
+    }, [db, userId]);
+
+    // Helper for copying text
+    const copyToClipboard = () => {
+        if (currentKey?.key) {
+            try {
+                const el = document.createElement('textarea');
+                el.value = currentKey.key;
+                document.body.appendChild(el);
+                el.select();
+                document.execCommand('copy');
+                document.body.removeChild(el);
+
+                setMessage('Key copied to clipboard!');
+                setTimeout(() => setMessage(''), 3000);
+            } catch (err) {
+                console.error('Failed to copy text: ', err);
+                setMessage('Failed to copy.');
+                setTimeout(() => setMessage(''), 3000);
+            }
+        }
+    };
+    
+    const expiryDate = currentKey?.expiresAt?.toDate ? currentKey.expiresAt.toDate() : (currentKey?.expiresAt ? new Date(currentKey.expiresAt) : null);
+    const timeRemaining = expiryDate ? Math.max(0, expiryDate - new Date()) : 0;
+    const daysRemaining = Math.ceil(timeRemaining / (1000 * 60 * 60 * 24));
+    
+    // UI Rendering
+    return (
+        <div className="min-h-screen bg-gray-100 p-4 sm:p-8 flex justify-center">
+            <div className="w-full max-w-4xl bg-white shadow-2xl rounded-xl p-6 md:p-10 my-8 border-t-8 border-emerald-500">
+                <header className="mb-8">
+                    <h1 className="text-4xl font-extrabold text-gray-900 flex items-center">
+                        <Key className="w-8 h-8 mr-3 text-emerald-500" />
+                        Trial API Key Manager
+                    </h1>
+                    <p className="text-gray-500 mt-2">
+                        Your unique ID for data storage: <code className="bg-gray-100 p-1 rounded text-sm text-pink-600 break-all">{userId || 'Loading...'}</code>
+                    </p>
+                </header>
+
+                {error && (
+                    <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-xl flex items-center mb-6" role="alert">
+                        <AlertTriangle className="w-5 h-5 mr-3" />
+                        <span className="block sm:inline">{error}</span>
+                    </div>
+                )}
+                
+                {message && (
+                    <div className="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded-xl flex items-center mb-6 transition duration-300" role="alert">
+                        <CheckCircle className="w-5 h-5 mr-3" />
+                        <span className="block sm:inline">{message}</span>
+                    </div>
+                )}
+
+                {/* Loading State */}
+                {isLoading && (
+                    <div className="flex justify-center items-center py-10">
+                        <Loader2 className="w-8 h-8 animate-spin text-emerald-500" />
+                        <span className="ml-3 text-lg text-gray-600">Loading state...</span>
+                    </div>
+                )}
+
+                {/* Key Display Area */}
+                {!isLoading && (
+                    <section className="mt-8 p-6 bg-emerald-50 rounded-xl shadow-inner">
+                        <h2 className="text-2xl font-semibold text-emerald-800 mb-4">Your Current Trial Key</h2>
+                        
+                        {currentKey ? (
+                            <div className="space-y-4">
+                                <div className="bg-white p-4 rounded-lg flex items-center justify-between border-2 border-emerald-300 shadow-md">
+                                    <code className="text-xl font-mono text-gray-800 select-all break-all pr-4">
+                                        {currentKey.key}
+                                    </code>
+                                    <button 
+                                        onClick={copyToClipboard}
+                                        className="p-2 bg-emerald-600 text-white rounded-full hover:bg-emerald-700 transition duration-150 shadow-lg active:scale-95"
+                                        aria-label="Copy trial key to clipboard"
+                                    >
+                                        <Clipboard className="w-5 h-5" />
+                                    </button>
+                                </div>
+                                <div className="flex items-center text-emerald-700 text-sm font-medium">
+                                    <Clock className="w-4 h-4 mr-2" />
+                                    <span>
+                                        Expires in {daysRemaining} day{daysRemaining !== 1 ? 's' : ''} (on {expiryDate.toLocaleDateString()})
+                                    </span>
+                                </div>
+                                
+                                <button
+                                    onClick={() => handleGenerateKey()}
+                                    className="mt-6 w-full py-3 px-4 text-base font-medium rounded-xl text-emerald-600 border border-emerald-600 hover:bg-emerald-100 transition duration-150 disabled:opacity-50"
+                                    disabled={isLoading}
+                                >
+                                    Re-generate New Trial Key (Expires in 7 days)
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="text-center py-8">
+                                <p className="text-lg text-gray-600 mb-4">You do not have an active trial key.</p>
+                                <button
+                                    onClick={handleGenerateKey}
+                                    className="py-3 px-8 text-lg font-bold rounded-xl text-white bg-emerald-600 hover:bg-emerald-700 transition duration-150 shadow-lg hover:shadow-xl active:scale-95 disabled:opacity-50"
+                                    disabled={isLoading}
+                                >
+                                    Generate 7-Day Trial Key
+                                </button>
+                            </div>
+                        )}
+                    </section>
+                )}
+            </div>
+        </div>
+    );
+};
+
+export default App;
